@@ -160,6 +160,7 @@ In OpenCode's `auth.json` (magpie: `plugin-auth.json`), under `zcode`:
     ZCode's environment also has a Shell line, which is left out here: the
     agent's shell isn't known to the plugin.
 - **A pasted key** is kept as an `api` entry, with the site in `metadata`.
+- **An agent2api Credentials JSON** can be imported with **Import ZCode Credentials JSON**. Paste the exported `agent2api-account` object; the plugin keeps its `accessToken`, ZCode `jwt`, device id and account label as an OAuth sign-in. The imported session is local to this plugin and is not written to ZCode's credential store.
 
 The plugin never writes ZCode's own credential store. It reads it only for
 the ZCode app's sign-in (`refresh` then holds `"source": "zcode"`, and
