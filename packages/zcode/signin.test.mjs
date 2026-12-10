@@ -54,9 +54,33 @@ test("imports an agent2api ZCode Credentials JSON without losing the session or 
   })
 })
 
+test("imports international agent2api exports when provider is omitted", async () => {
+  const fixture = {
+    format: "agent2api-account",
+    accessToken: "key-id.key-secret",
+    jwt: jwt(Math.floor(Date.now() / 1000) + 3600),
+    deviceMid: "15024a79-a172-4a0b-b7e7-21f2f288aed4",
+    mode: "international",
+    name: "international-account",
+  }
+  const hooks = await ZCodeAuthPlugin()
+  const method = hooks.auth.methods.find((entry) => entry.label === "Import ZCode Credentials JSON")
+  const auth = await method.authorize({ account: JSON.stringify(fixture) })
+  expect(auth.type).toBe("success")
+  expect(auth.accountId).toBe(fixture.name)
+  expect(JSON.parse(auth.refresh)).toEqual({
+    site: "zai",
+    device: fixture.deviceMid,
+    key: fixture.accessToken,
+    jwt: fixture.jwt,
+    plan: "",
+  })
+})
+
 test("rejects unrelated or incomplete Credentials JSON", () => {
   expect(() => _internal.importedCredentials("{}" )).toThrow("not a ZCode agent2api")
   expect(() => _internal.importedCredentials(JSON.stringify({ format: "agent2api-account", provider: "zcode" }))).toThrow("no ZCode session token")
+  expect(() => _internal.importedCredentials(JSON.stringify({ format: "agent2api-account", provider: "other" }))).toThrow("not a ZCode agent2api")
 })
 
 test("the plan's 401 goes on as it came, the account kept", async () => {

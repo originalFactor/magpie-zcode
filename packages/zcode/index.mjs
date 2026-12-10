@@ -3876,7 +3876,10 @@ function importedCredentials(text) {
     throw new Error("the credentials are not valid JSON")
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected one Credentials JSON object")
-  if (value.format !== "agent2api-account" || value.provider !== "zcode") throw new Error("this is not a ZCode agent2api Credentials JSON")
+  // Some international agent2api exports omit provider; the format-specific
+  // session fields identify ZCode. If a provider is present, still reject an
+  // explicit mismatch rather than importing another provider's account.
+  if (value.format !== "agent2api-account" || (value.provider != null && value.provider !== "zcode")) throw new Error("this is not a ZCode agent2api Credentials JSON")
   const jwt = first(value.jwt)
   const key = first(value.accessToken)
   if (!jwt) throw new Error("the Credentials JSON has no ZCode session token (jwt)")
