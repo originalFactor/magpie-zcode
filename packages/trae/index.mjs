@@ -587,6 +587,39 @@ const parseJSON = (s) => {
   }
 }
 
+// agent2api-account exports keep the live Trae JWT at the top level and the
+// refresh token in pluginSecret. Import only authentication and identity
+// fields; cached catalog/plugin state is unrelated to the sign-in.
+function importedCredentials(text, site) {
+  let value
+  try {
+    value = JSON.parse(String(text ?? ""))
+  } catch {
+    throw new Error("the Credentials are not valid JSON")
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value) || value.format !== "agent2api-account")
+    throw new Error("expected an agent2api-account Credentials JSON")
+  if (value.provider != null && value.provider !== "trae") throw new Error("this Credentials JSON is not for Trae")
+  const secret = value.pluginSecret && typeof value.pluginSecret === "object" ? value.pluginSecret : {}
+  const pub = value.pluginPublic && typeof value.pluginPublic === "object" ? value.pluginPublic : {}
+  const token = typeof value.accessToken === "string" ? value.accessToken.trim() : ""
+  const refresh = typeof secret.refreshToken === "string" ? secret.refreshToken.trim() : ""
+  if (!token) throw new Error("the Credentials JSON has no accessToken")
+  if (!refresh) throw new Error("the Credentials JSON has no pluginSecret.refreshToken")
+  const clientId = [value.authClientId, secret.authClientId].find((x) => typeof x === "string" && x.trim()) || site.clientId
+  const uid = String(pub.uid ?? secret.uid ?? "")
+  const name = String(value.name ?? pub.name ?? uid)
+  return {
+    token,
+    refresh,
+    expires: whenOf(value.expiresAt ?? secret.expiresAt) || jwtExp(token),
+    clientId,
+    uid,
+    name,
+    region: site.regionOf(pub),
+  }
+}
+
 // ---- the sign-in as kept ------------------------------------------------------
 
 // The sign-in is kept as OpenCode keeps an OAuth one: access the
@@ -5645,6 +5678,27 @@ const makePlugin = (site) => async ({ client }) => {
       methods: [
         { type: "oauth", label: `${site.name} account (browser)`, authorize: () => browserSignIn(site) },
         { type: "oauth", label: `${site.name} enterprise account (browser)`, authorize: () => browserSignIn(site, { enterprise: true }) },
+        {
+          type: "oauth",
+          label: `Import ${site.name} Credentials JSON`,
+          prompts: [{ type: "text", key: "account", message: "Paste the agent2api Trae Credentials JSON" }],
+          authorize(inputs) {
+            let account
+            try {
+              account = importedCredentials(inputs?.account, site)
+            } catch (e) {
+              return { type: "failed", error: e?.message ?? String(e) }
+            }
+            return {
+              url: "",
+              instructions: `Importing ${site.name} Credentials…`,
+              method: "auto",
+              async callback() {
+                return { ...toAuth(account, site), type: "success" }
+              },
+            }
+          },
+        },
       ],
     },
   }

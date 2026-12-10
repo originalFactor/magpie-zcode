@@ -3,7 +3,7 @@
 // account, or, from its older page, a refresh token to exchange.
 import "./nonet.mjs"
 import { afterEach, expect, test } from "bun:test"
-import { TraeCNAuthPlugin } from "./index.mjs"
+import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from "./index.mjs"
 import { fakeTrae, json } from "./fake.mjs"
 
 let f
@@ -29,6 +29,33 @@ async function start() {
   expect(cb.pathname).toBe("/authorize")
   return { a, cb, q }
 }
+
+test("imports agent2api Trae Credentials JSON and preserves refresh credentials", async () => {
+  const hooks = await TraeGlobalAuthPlugin({ client: {} })
+  const method = hooks.auth.methods.find((entry) => entry.label === "Import Trae Global Credentials JSON")
+  expect(method).toBeDefined()
+  const token = "live-access-token"
+  const expiresAt = Date.now() + 60 * 60_000
+  const input = {
+    format: "agent2api-account",
+    accessToken: token,
+    authClientId: "exported-client",
+    expiresAt,
+    name: "Cartol",
+    pluginPublic: { uid: "u-1", variant: "solo" },
+    pluginSecret: { accessToken: token, authClientId: "exported-client", refreshToken: "refresh-1", uid: "u-1" },
+  }
+  const flow = method.authorize({ account: JSON.stringify(input) })
+  expect(flow.method).toBe("auto")
+  const got = await flow.callback()
+  expect(got.type).toBe("success")
+  expect(got.access).toBe(token)
+  expect(got.refresh).toBe("refresh-1")
+  expect(got.expires).toBe(expiresAt)
+  expect(got.accountId).toBe("Cartol")
+  expect(got.uid).toBe("u-1")
+  expect(got.clientId).toBe("exported-client")
+})
 
 test("the callback's userJwt and userInfo are the sign-in, with the device the page was told", async () => {
   f = fakeTrae()

@@ -38,6 +38,13 @@ credential, so a lapsed job refresh is exchanged again instead of asking
 for the sign-in; PATs last up to a year. The job token signs the model list
 and chat calls with the same COSY envelope either sign-in's does.
 
+**Import Qoder Credentials JSON** and **Import Qoder CN Credentials JSON**
+accept an `agent2api-account` export: paste the JSON into the sign-in prompt
+for the matching realm. The import preserves the current access token,
+refresh token, expiry, machine id and user identity, and ignores cached plugin
+state. Qoder CN's exported `dt-` access token is imported as a device-chat
+credential so its refresh flow remains correct.
+
 On Qoder CN this is the plugin's own reading of the protocol rather than
 the CLI's path: qoder.cn's CLI signs requests with its device token and
 never asks for a job token. Verified against a live qoder.cn account — the

@@ -4834,6 +4834,45 @@ const makePlugin = (site) => async ({ client }) => {
       },
       methods: [
         { type: "oauth", label: `Sign in with ${site.name}`, authorize: () => deviceSignIn(site) },
+        {
+          type: "oauth",
+          label: `Import ${site.name} Credentials JSON`,
+          prompts: [{ type: "text", key: "account", message: "Paste the agent2api Qoder Credentials JSON" }],
+          authorize(inputs) {
+            let account
+            try {
+              const value = JSON.parse(String(inputs?.account ?? ""))
+              if (!value || typeof value !== "object" || Array.isArray(value) || value.format !== "agent2api-account" || value.edition !== "qoder")
+                throw new Error("expected an agent2api-account Qoder Credentials JSON")
+              const secret = value.pluginSecret && typeof value.pluginSecret === "object" ? value.pluginSecret : {}
+              const pub = value.pluginPublic && typeof value.pluginPublic === "object" ? value.pluginPublic : {}
+              const mode = String(secret.mode ?? value.mode ?? "").toLowerCase()
+              if (mode === "cn" && !/cn|team/.test(site.id)) throw new Error("this is a Qoder CN account; import it with Qoder CN")
+              if (mode !== "cn" && /cn|team/.test(site.id)) throw new Error("this is not a Qoder CN account; import it with Qoder")
+              const access = String(value.accessToken ?? secret.accessToken ?? "").trim()
+              const refresh = String(secret.refreshToken ?? value.refreshToken ?? "").trim()
+              const uid = String(pub.uid ?? pub.userId ?? secret.userId ?? value.uid ?? value.userId ?? "").trim()
+              if (!access) throw new Error("the Credentials JSON has no access token")
+              if (!refresh) throw new Error("the Credentials JSON has no refresh token")
+              if (!uid) throw new Error("the Credentials JSON has no user id")
+              const exp = expiresAt({ expires_at: value.expiresAt ?? secret.expiresAt })
+              account = {
+                type: "oauth", access, refresh, expires: exp, uid,
+                accountId: String(value.name ?? pub.name ?? secret.name ?? uid),
+                machineId: String(secret.machineId ?? value.machineId ?? ""),
+                ...(mode === "cn" && access.startsWith("dt-") ? { deviceChat: true, deviceToken: access, deviceRefresh: refresh } : {}),
+              }
+            } catch (e) {
+              return { type: "failed", error: e?.message ?? String(e) }
+            }
+            return {
+              url: "",
+              instructions: `Importing ${site.name} Credentials…`,
+              method: "auto",
+              async callback() { return { ...account, type: "success" } },
+            }
+          },
+        },
         // PAT sign-in: exchange a Personal Access Token for a job token,
         // bypassing the OAuth device flow. PATs last up to 1 year.
         // Offered on both sites: Qoder CN's /api/v1/jobToken/exchange takes

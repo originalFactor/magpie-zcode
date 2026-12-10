@@ -3866,6 +3866,53 @@ function sessionOf(id, device) {
   return uuidOf(own ? "zcode-session\0" + own : "zcode-session-device\0" + (device ?? ""))
 }
 
+// agent2api-account exports carry the ZCode session and, when available,
+// the coding-plan API key. Keep only the fields this plugin consumes.
+function importedCredentials(text) {
+  let value
+  try {
+    value = JSON.parse(String(text ?? ""))
+  } catch {
+    throw new Error("the credentials are not valid JSON")
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected one Credentials JSON object")
+  if (value.format !== "agent2api-account" || value.provider !== "zcode") throw new Error("this is not a ZCode agent2api Credentials JSON")
+  const jwt = first(value.jwt)
+  const key = first(value.accessToken)
+  if (!jwt) throw new Error("the Credentials JSON has no ZCode session token (jwt)")
+  if (!key) throw new Error("the Credentials JSON has no access token")
+  return {
+    state: { site: "zai", device: first(value.deviceMid) || anyDevice, key, jwt, plan: first(value.zcodePlan) },
+    accountId: first(value.name, value.userId, value.id, "ZCode"),
+    uid: first(value.userId, value.id),
+  }
+}
+
+function importCredentials(inputs) {
+  let imported
+  try {
+    imported = importedCredentials(inputs?.account)
+  } catch (e) {
+    return { type: "failed", error: e?.message ?? String(e) }
+  }
+  const { state, accountId, uid } = imported
+  return {
+    url: "",
+    instructions: "Importing ZCode Credentials…",
+    method: "auto",
+    async callback() {
+      return {
+        type: "success",
+        refresh: JSON.stringify(state),
+        access: state.key,
+        expires: 0,
+        accountId,
+        ...(uid ? { uid } : {}),
+      }
+    },
+  }
+}
+
 // ---- the plugin ------------------------------------------------------------------
 
 export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
@@ -4465,6 +4512,12 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
         },
         { type: "oauth", label: "ZCode app's sign-in", authorize: async () => asZCode() },
         {
+          type: "oauth",
+          label: "Import ZCode Credentials JSON",
+          prompts: [{ type: "text", key: "account", message: "Paste the agent2api ZCode Credentials JSON" }],
+          authorize: importCredentials,
+        },
+        {
           type: "api",
           label: "GLM Coding Plan API key",
           prompts: [
@@ -4488,4 +4541,4 @@ export async function ZCodeAuthPlugin({ client, magpie } = {}, options = {}) {
 // config sets what zcodeConfig has read, for tests: null is ZCode's config
 // out of reach, undefined forgets it
 const config = (cfg) => (cfgCache = cfg === undefined ? null : { cfg, at: Date.now() })
-export const _internal = { wallAnswer, copyRefused, projectToken, CODING_PLAN_SCENE, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, cardFailed, noPlan, noPlanHeld, noPlanKeyOf, noPlanAgain, noPlanRefusal, NO_PLAN_TRUST, spelled, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, osKeys, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots }
+export const _internal = { wallAnswer, copyRefused, projectToken, CODING_PLAN_SCENE, unreached, planFull, notePlan, planFullUntil, locatedKeys, lastKeys, edge, EDGE_HOLD, busyHold, startGate, NARROW_FOR, limitOf, BUSY_N, BUSY_WINDOW, BUSY_HOLD, busyCap, busyHeld, config, entry, limitWindows, termOf, startUsage, routes, blocked, sidelined, plansOf, giftOf, dualUsage, claimHint, unclaimed, unclaimedSeen, aloneGift, aloneSeen, aloneNames, claimDaily, spentUp, spentSaid, refusedEnvelope, cardFailed, noPlan, noPlanHeld, noPlanKeyOf, noPlanAgain, noPlanRefusal, NO_PLAN_TRUST, spelled, versionRefused, APP_VERSION, FALLBACK_APP_VERSION, appVersion, installedAppVersion, giftServes, modelOf, teamKeys, ownSignIn, stateOf, giftSignIn, osKeys, located, dress, queryOf, PROMPT, marked, keyDevice, sessionOf, busy, BUSY_WAITS, DEFAULT_CONCURRENCY, ADDRESS, startSlots, importedCredentials }
